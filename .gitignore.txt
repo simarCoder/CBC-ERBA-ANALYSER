@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+*.pyo
+
+dist/
+build/
+*.exe
+*.dll
+*.spec
+
+*.db
+*.dat
+
+PDF_Reports/
+temp_images/
+raw data/
+
+.vscode/
+.idea/
