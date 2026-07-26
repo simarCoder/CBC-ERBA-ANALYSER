@@ -18,7 +18,6 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
 from PySide6.QtWidgets import (QApplication, QDialog, QLabel, QLineEdit,
     QPushButton, QSizePolicy, QWidget)
 import logo_rc
-import logo_rc
 
 class Ui_mchn_Config(object):
     def setupUi(self, mchn_Config):
@@ -55,7 +54,7 @@ class Ui_mchn_Config(object):
         brush3.setStyle(Qt.BrushStyle.SolidPattern)
         palette1.setBrush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, brush3)
         self.novaMindSolutions_logo.setPalette(palette1)
-        self.novaMindSolutions_logo.setPixmap(QPixmap(u":/logoFile/Nova_sol.png"))
+        self.novaMindSolutions_logo.setPixmap(QPixmap(u":/logoFile/operon.png"))
         self.novaMindSolutions_logo.setScaledContents(True)
         self.novaMindHeading = QLabel(mchn_Config)
         self.novaMindHeading.setObjectName(u"novaMindHeading")
@@ -167,8 +166,8 @@ class Ui_mchn_Config(object):
     def retranslateUi(self, mchn_Config):
         mchn_Config.setWindowTitle(QCoreApplication.translate("mchn_Config", u"Dialog", None))
         self.novaMindSolutions_logo.setText("")
-        self.novaMindHeading.setText(QCoreApplication.translate("mchn_Config", u"NOVA MIND SOLUTIONS", None))
-        self.emailNMS.setText(QCoreApplication.translate("mchn_Config", u"novamindsolutions1@gmail.com", None))
+        self.novaMindHeading.setText(QCoreApplication.translate("mchn_Config", u"OPERON SOLUTIONS", None))
+        self.emailNMS.setText(QCoreApplication.translate("mchn_Config", u"operonsolutions@gmail.com", None))
         self.license_resrv_line.setText(QCoreApplication.translate("mchn_Config", u"LICENSE IS RESERVED BY :", None))
         self.label.setText(QCoreApplication.translate("mchn_Config", u"CONTACT : 9878519609", None))
         self.ipLabel.setText(QCoreApplication.translate("mchn_Config", u"IP ADDRESS", None))

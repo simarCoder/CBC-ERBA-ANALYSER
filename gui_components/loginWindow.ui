@@ -655,7 +655,7 @@
     </font>
    </property>
    <property name="text">
-    <string>NOVA MIND SOLUTIONS</string>
+    <string>OPERON SOLUTIONS</string>
    </property>
   </widget>
   <widget class="QLabel" name="novaMindSolutions_logo">
@@ -671,7 +671,7 @@
     <string/>
    </property>
    <property name="pixmap">
-    <pixmap resource="logo.qrc">:/logoFile/Nova_sol.png</pixmap>
+    <pixmap resource="logo.qrc">:/logoFile/operon.png</pixmap>
    </property>
    <property name="scaledContents">
     <bool>true</bool>
@@ -695,7 +695,7 @@
     </font>
    </property>
    <property name="text">
-    <string>novamindsolutions1@gmail.com</string>
+    <string>operonsolutions@gmail.com</string>
    </property>
   </widget>
   <widget class="QPushButton" name="okBtn">

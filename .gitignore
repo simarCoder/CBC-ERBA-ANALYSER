@@ -1,0 +1,37 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Database files
+*.db
+
+# Excel / reports
+*.xlsx
+
+# Images (except screenshots folder)
+*.png
+!screenshots/
+
+# Build files
+build/
+dist/
+
+# Temp folders
+temp_images/
+PDF_Reports/
+
+# OS junk
+.DS_Store
+
+build_code.py
+
+
+CBC Analyzer.spec
+CBC_Analyzer_Pro.spec
+
+config.json
+
+database_old.py
+
+license.dat
+

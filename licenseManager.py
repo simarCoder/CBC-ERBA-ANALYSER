@@ -3,14 +3,14 @@ from datetime import datetime
 import os
 
 class LicenseManager:
-    def __init__(self, filepath = "license.dat"):
+    def __init__(self, filepath="license.dat"):
         self.filepath = filepath
         self.minValidDate = datetime(2025, 1, 1)
 
     def encode_(self, dateStr):
-        """Obscures the date string so it isnt human readable, and it remains safe."""
-        #simple Base64 encoding
-        #for real security we will use encryption(Fernet/AES), but this stops casula editing and changing the date becomes tough
+        """Obscures the date string so it isn't human readable, and it remains safe."""
+        # Simple Base64 encoding
+        # For real security we will use encryption(Fernet/AES), but this stops casual editing
         return base64.b64encode(dateStr.encode()).decode()
     
     def decode_(self, encodedStr):
@@ -18,18 +18,21 @@ class LicenseManager:
         try:
             return base64.b64decode(encodedStr.encode()).decode()
         except:
-            return self.defaultDate
+            return None
         
-
     def validate(self):
         """Checks the specific state of the license.
-        Returns one of: "valid", "missing", "clock error", "expired", "corrupted"
+        Returns one of: "VALID", "MISSING", "CLOCK_ERROR", "EXPIRED", "CORRUPT"
         """
-        #--- Check System Clock (Time Travel)
-        if datetime.now()< self.minValidDate:
+        now = datetime.now()
+
+        # --- Global Check System Clock (Time Travel past hardcoded minimum) ---
+        if now < self.minValidDate:
             return "CLOCK_ERROR"
+        
         if not os.path.exists(self.filepath):
             return "MISSING"
+            
         try:
             with open(self.filepath, "r") as f:
                 encoded = f.read().strip()
@@ -38,20 +41,34 @@ class LicenseManager:
                 if not dateStr:
                     return "CORRUPT"
                 
-                expiryDate = datetime.strptime(dateStr, "%Y-%m-%d")
-
-                if datetime.now() > expiryDate:
-                    return "EXPIRED"
+                # --- NEW LOGIC: Handle double-date format (Start_End) ---
+                if "_" in dateStr:
+                    start_str, end_str = dateStr.split("_")
+                    start_date = datetime.strptime(start_str, "%Y-%m-%d")
+                    end_date = datetime.strptime(end_str, "%Y-%m-%d")
+                    
+                    # If the current date is BEFORE the start date (likely backdated clock)
+                    if now < start_date:
+                        return "CLOCK_ERROR"
+                        
+                    # If the current date is AFTER the end date
+                    if now > end_date:
+                        return "EXPIRED"
+                        
+                # --- LEGACY LOGIC: Handle single-date format (End only) ---
+                else:
+                    expiryDate = datetime.strptime(dateStr, "%Y-%m-%d")
+                    if now > expiryDate:
+                        return "EXPIRED"
                 
                 return "VALID"
+                
         except Exception:
             return "CORRUPT"
         
     def getExpiryDate(self):
-        """Reads the file and returns the datetime object."""
+        """Reads the file and returns the decoded string (used for UI Display)."""
         if not os.path.exists(self.filepath):
-            #creates a default file if missing(eg, 1 year trial or expired)
-            #you might want to defualt to yesterday
             return "Not Found"
         try:
             with open(self.filepath, "r") as f:
@@ -60,11 +77,7 @@ class LicenseManager:
             return "Error"
         
     def updateLicense(self, newDateStr):
-        """ Saves a new date"""
+        """ Saves a new date string (Single or Double format)"""
         with open(self.filepath, "w") as f:
             encoded = self.encode_(newDateStr)
             f.write(encoded)
-
-        print(f"LICENSE UPDATED TO {newDateStr}")
-        
-        
