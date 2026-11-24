@@ -23,8 +23,6 @@ PDF_Reports/
 # OS junk
 .DS_Store
 
-build_code.py
-
 
 CBC Analyzer.spec
 CBC_Analyzer_Pro.spec

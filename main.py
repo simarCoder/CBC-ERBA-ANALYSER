@@ -122,6 +122,8 @@ class ConfigManager:
 class ConfigDialog(QDialog):
     def __init__(self, configMgr, db_manager, parent=None):
         super().__init__(parent)
+        icon_path = resource_path("assets/icons/logo.ico")
+        self.setWindowIcon(QIcon(icon_path))
         self.setWindowTitle("Machine Configuration")
         self.resize(450, 500) 
         self.setStyleSheet(GLOBAL_STYLE)
@@ -284,6 +286,8 @@ class LoginDialog(QDialog):
         self.setWindowTitle("LOGIN WINDOW")
         self.resize(380, 260)
         self.setStyleSheet(GLOBAL_STYLE)
+        icon_path = resource_path("assets/icons/logo.ico")
+        self.setWindowIcon(QIcon(icon_path))
 
         layout = QVBoxLayout(self)
         header = QLabel("CBC ANALYZER SOFTWARE")
@@ -609,8 +613,8 @@ class MainWindow(QMainWindow):
         self.resize(1100, 700)
         self.setStyleSheet(GLOBAL_STYLE)
         
-        try: self.setWindowIcon(QIcon("assets/icons/logo.ico"))
-        except: pass
+        icon_path = resource_path("assets/icons/logo.ico")
+        self.setWindowIcon(QIcon(icon_path))
         
         def apply_shadow(widget):
             shadow = QGraphicsDropShadowEffect()
@@ -703,7 +707,7 @@ class MainWindow(QMainWindow):
         self.ui.Age_box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         
         self.ui.gender_combo_box = QComboBox()
-        self.ui.gender_combo_box.addItems(["Male", "Female", "Others"])
+        self.ui.gender_combo_box.addItems(["", "Male", "Female", "Others"])
         self.ui.gender_combo_box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         
         self.ui.PID_box = QLineEdit()
@@ -1043,7 +1047,7 @@ class MainWindow(QMainWindow):
         self.ui.Name_box.setText(data.get("PATIENT", ""))
         self.ui.Age_box.setText(data.get("AGE", ""))
         self.ui.PID_box.setText(data.get("PATIENT_ID", ""))
-        self.ui.gender_combo_box.setCurrentText(data.get("GENDER", "Male"))
+        self.ui.gender_combo_box.setCurrentText(data.get("GENDER", ""))
         self.ui.ref_by_box.setCurrentText(data.get("REF_BY", "SELF"))
 
         current_time_str = datetime.now().strftime("%d-%m-%Y %I:%M %p")
@@ -1298,17 +1302,19 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+
     icon_path = resource_path("assets/icons/logo.ico")
-    app.setWindowIcon(QIcon(icon_path)) 
+    app.setWindowIcon(QIcon(icon_path))
+
     login = LoginDialog()
+
     if login.exec() == QDialog.DialogCode.Accepted:
         window = MainWindow()
         window.show()
         sys.exit(app.exec())
-    else:
-        sys.exit()
 
 
 
-# UPDATE_LICENSE_2024-01-01_2026-07-30
+# UPDATE_LICENSE_2024-01-01_2026-08-30
+
 
