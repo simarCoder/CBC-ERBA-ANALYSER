@@ -6,7 +6,7 @@ __pycache__/
 *.db
 
 # Excel / reports
-*.xlsx
+# *.xlsx
 
 # Images (except screenshots folder)
 *.png
