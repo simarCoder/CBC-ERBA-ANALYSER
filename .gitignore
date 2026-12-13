@@ -1,34 +1,45 @@
-# Python cache
+# Secrets & local configuration
+.env
+.env.*
+!.env.example
+config.json
+license.dat
+license.key
+*.key
+*.lic
+
+# Python cache & virtualenvs
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+.vscode/
+.idea/
 
 # Database files
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
 
-# Excel / reports
-# *.xlsx
+# Excel / reports / logs
+*.xlsx
+*.log
 
-# Images (except screenshots folder)
+# Images (except docs/screenshots)
 *.png
 !screenshots/
+!docs/screenshots/
+!docs/screenshots/*.png
 
-# Build files
+# Build & temp folders
 build/
 dist/
-
-# Temp folders
 temp_images/
 PDF_Reports/
-
-# OS junk
-.DS_Store
-
-
+backup/
 CBC Analyzer.spec
 CBC_Analyzer_Pro.spec
-
-config.json
-
-license.dat
-backup/
-
+.DS_Store

@@ -1,61 +1,68 @@
-# 🧪 CBC HL7 Analyzer
+# Erba H560 CBC Analyzer — Desktop & Labora+ LIMS Bridge
 
-A desktop application that processes raw HL7 data from CBC (Complete Blood Count) machines, converts it into structured format, and generates printable reports.
-
----
-
-## 🚀 Features
-
-- Parses raw HL7 machine output into readable structured data  
-- Displays patient data through a GUI (PySide6)  
-- Generates professional reports (PDF + print support)  
-- Stores patient records using SQLite3  
-- Export functionality for saving reports  
+A Windows desktop application (PySide6) that receives live CBC (Complete Blood Count) results from an **Erba H560** hematology analyzer over TCP/IP (HL7 MLLP), stores patient records locally in SQLite, generates Excel/PDF reports with histograms, and syncs results to **Labora+ LIMS**.
 
 ---
 
-## 🛠️ Tech Stack
+## Features
 
-- Python  
-- PySide6 (GUI)  
-- SQLite3 (Database)  
-- OpenCVXL (Excel export)  
-
----
-
-## ⚙️ How It Works
-
-1. The system takes raw HL7 data from CBC machines  
-2. Parses and extracts key parameters  
-3. Displays structured data in GUI  
-4. Generates a formatted report  
-5. Stores data locally in database  
+- **Live HL7 MLLP TCP Server**: Listens on a configurable IP/port for Erba H560 HL7 v2.3.1 (`ORU^R01`) messages and automatically sends `MSA|AA` acknowledgments.
+- **26–34 Parameter CBC Parsing**:
+  - **26 core UI parameters** across RBC (8), WBC% (6), WBC Absolute `#` (5), and Platelets (7).
+  - **Extended HL7 parameters** when sent by the analyzer (including `ALY#/%`, `LIC#/%`, `NRBC#/%`, `Mentzr`, `RDWI`) plus Base64 **WBC, RBC, and PLT histograms/scattergrams**.
+- **Unit Conversion & Custom Reference Ranges**: Switch absolute WBC counts between `10³/μL` and `cells/μL` with configurable reference ranges per unit.
+- **Excel, PDF & Print Reports**: Export formatted CBC reports to Excel (`.xlsx`) and PDF (with optional histograms and doctor signature) or send directly to a printer.
+- **Local SQLite Storage & Backups**: Stores all patient records, raw HL7 messages, and referring doctor lists in `cbc_records.db` with one-click database backup.
+- **Labora+ LIMS Sync**:
+  - Look up LIMS patients/orders by Patient ID (e.g., `P1`) or Order No (e.g., `R1`).
+  - Auto-sync on save or manual sync to `/api/lis/cbc-results` with an offline background retry queue (`LimsSyncWorker`).
 
 ---
 
-## 📦 Installation
+## Tech Stack
 
-```bash
-git clone https://github.com/simarCoder/cbc-hl7-analyzer
-cd cbc-hl7-analyzer
-python main.py
-```
-
----
-
-## 🎯 Purpose
-
-This project simulates a real-world medical data processing system used in labs to automate report generation and data storage.
+- **Python 3.10+**
+- **PySide6** (Desktop GUI & background `QThread` workers)
+- **SQLite3** (Local record storage & LIMS sync outbox)
+- **openpyxl** + **pywin32** (Excel report generation, PDF export, and printing)
+- **urllib** (Stdlib HTTP/HTTPS client for Labora+ LIMS Bridge)
 
 ---
 
-## ⚠️ Note
+## Setup & Configuration
 
-This is a local system designed for offline usage and does not include cloud integration.
+1. **Clone the repository and install dependencies**:
+   ```bash
+   git clone https://github.com/simarCoder/CBC-analyzer-Software.git
+   cd CBC-analyzer-Software
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+
+2. **Configure environment variables**:
+   Copy `.env.example` to `.env` and set your LIMS server URL and API key (do **not** commit `.env` or `config.json`):
+   ```env
+   LIMS_URL=https://your-lims-server.example.com
+   LIS_API_KEY=your-secret-lis-api-key
+   ```
+
+3. **Run the application**:
+   ```bash
+   python main.py
+   ```
 
 ---
 
-## 👨‍💻 Author
+## Screenshots
 
-**Simar**  
-GitHub: https://github.com/simarCoder
+| Main CBC Workspace | Machine & LIMS Configuration |
+| --- | --- |
+| ![Main Window](docs/screenshots/main-window.png) | ![Config Dialog](docs/screenshots/config-dialog.png) |
+
+---
+
+## Security Notes
+
+- Never commit `.env`, `config.json`, `license.dat`, `*.key`, `*.db`, or generated patient `*.xlsx` / `*.pdf` files.
+- Always use `https://` for remote LIMS connections and bind the HL7 TCP listener to your local analyzer network interface rather than exposing it to untrusted networks.
