@@ -1,6 +1,14 @@
 # Erba H560 CBC Analyzer — Desktop & Labora+ LIMS Bridge
 
-A Windows desktop application (PySide6) that receives live CBC (Complete Blood Count) results from an **Erba H560** hematology analyzer over TCP/IP (HL7 MLLP), stores patient records locally in SQLite, generates Excel/PDF reports with histograms, and syncs results to **Labora+ LIMS**.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PySide6](https://img.shields.io/badge/GUI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
+[![Protocol](https://img.shields.io/badge/Protocol-HL7%20MLLP%20%28ORU%5ER01%29-0ea5e9)](https://www.hl7.org/)
+[![Live LIMS](https://img.shields.io/badge/Connected%20LIMS-laboralims.vercel.app-0d9488?logo=vercel&logoColor=white)](https://laboralims.vercel.app)
+
+A production-deployed Windows desktop application (**Python, PySide6, TCP/IP HL7 MLLP, SQLite3, openpyxl**) that receives live Complete Blood Count (CBC) results from an **Erba H560** hematology analyzer over TCP/IP, stores patient records locally in SQLite, generates Excel/PDF reports with histograms, and syncs results to **[Labora+ LIMS](https://laboralims.vercel.app)**.
+
+> **Production Footprint:** Actively deployed across **5 diagnostic laboratories and 2 hospitals in Punjab, India**.  
+> **Related Repositories:** [Labora+ LIMS Full-Stack](https://github.com/simarCoder/LIMS-Mern-Stack) ([Live Demo](https://laboralims.vercel.app)) · [Erba EM200 ASTM Bridge](https://github.com/simarCoder/EM200-software-Integrated-with-LIMS-MERN-)
 
 ---
 
@@ -33,8 +41,8 @@ A Windows desktop application (PySide6) that receives live CBC (Complete Blood C
 
 1. **Clone the repository and install dependencies**:
    ```bash
-   git clone https://github.com/simarCoder/CBC-analyzer-Software.git
-   cd CBC-analyzer-Software
+   git clone https://github.com/simarCoder/CBC-ERBA-ANALYSER.git
+   cd CBC-ERBA-ANALYSER
    python -m venv .venv
    .venv\Scripts\activate
    pip install -r requirements.txt
@@ -66,3 +74,9 @@ A Windows desktop application (PySide6) that receives live CBC (Complete Blood C
 
 - Never commit `.env`, `config.json`, `license.dat`, `*.key`, `*.db`, or generated patient `*.xlsx` / `*.pdf` files.
 - Always use `https://` for remote LIMS connections and bind the HL7 TCP listener to your local analyzer network interface rather than exposing it to untrusted networks.
+
+---
+
+## Author
+
+**Harsimran Singh** · [GitHub](https://github.com/simarCoder) · [LinkedIn](https://www.linkedin.com/in/harsimransingh1009) · [Labora+ LIMS Live](https://laboralims.vercel.app)
