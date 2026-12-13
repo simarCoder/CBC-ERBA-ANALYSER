@@ -7,7 +7,7 @@
 
 A production-deployed Windows desktop application (**Python, PySide6, TCP/IP HL7 MLLP, SQLite3, openpyxl**) that receives live Complete Blood Count (CBC) results from an **Erba H560** hematology analyzer over TCP/IP, stores patient records locally in SQLite, generates Excel/PDF reports with histograms, and syncs results to **[Labora+ LIMS](https://laboralims.vercel.app)**.
 
-> **Production Footprint:** Actively deployed across **5 diagnostic laboratories and 2 hospitals in Punjab, India**.  
+> **Production Footprint:** Deployed locally across **5 diagnostic laboratories in Punjab, India**.  
 > **Related Repositories:** [Labora+ LIMS Full-Stack](https://github.com/simarCoder/LIMS-Mern-Stack) ([Live Demo](https://laboralims.vercel.app)) · [Erba EM200 ASTM Bridge](https://github.com/simarCoder/EM200-software-Integrated-with-LIMS-MERN-)
 
 ---
