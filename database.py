@@ -46,9 +46,30 @@ class DatabaseManager:
                 report_date TEXT,
                 sample_type TEXT,
                 report_json TEXT NOT NULL,
-                raw_data TEXT
+                raw_data TEXT,
+                lims_patient_id TEXT DEFAULT '',
+                lims_order_no TEXT DEFAULT '',
+                sync_status TEXT DEFAULT 'PENDING_ID',
+                synced_at TEXT DEFAULT '',
+                sync_error TEXT DEFAULT '',
+                lims_response_json TEXT DEFAULT ''
             )
             """)
+
+            existing_cols = {
+                r[1] for r in cur.execute("PRAGMA table_info(records)").fetchall()
+            }
+            migrations = {
+                "lims_patient_id": "TEXT DEFAULT ''",
+                "lims_order_no": "TEXT DEFAULT ''",
+                "sync_status": "TEXT DEFAULT 'PENDING_ID'",
+                "synced_at": "TEXT DEFAULT ''",
+                "sync_error": "TEXT DEFAULT ''",
+                "lims_response_json": "TEXT DEFAULT ''",
+            }
+            for col_name, col_def in migrations.items():
+                if col_name not in existing_cols:
+                    cur.execute(f"ALTER TABLE records ADD COLUMN {col_name} {col_def}")
 
             cur.execute("SELECT COUNT(*) FROM doctors")
             if cur.fetchone()[0] == 0:
@@ -80,6 +101,8 @@ class DatabaseManager:
 
     def add_record(self, data, raw_data=""):
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        lims_pid = str(data.get("LIMS_PATIENT_ID", "") or "").strip()
+        sync_status = str(data.get("SYNC_STATUS") or ("READY_TO_SYNC" if lims_pid else "PENDING_ID"))
 
         with self.connect() as conn:
             cur = conn.cursor()
@@ -96,9 +119,11 @@ class DatabaseManager:
                 report_date,
                 sample_type,
                 report_json,
-                raw_data
+                raw_data,
+                lims_patient_id,
+                sync_status
             )
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, (
                 data.get("PATIENT", ""),
                 data.get("PATIENT_ID", ""),
@@ -110,12 +135,15 @@ class DatabaseManager:
                 data.get("REPORT_DATE", ""),
                 data.get("SAMPLE_TYPE", ""),
                 json.dumps(data),
-                raw_data
+                raw_data,
+                lims_pid,
+                sync_status,
             ))
 
             return cur.lastrowid, now
 
     def update_record(self, record_id, data):
+        lims_pid = str(data.get("LIMS_PATIENT_ID", "") or "").strip()
         with self.connect() as conn:
             conn.execute("""
             UPDATE records
@@ -128,7 +156,8 @@ class DatabaseManager:
                 sample_date=?,
                 report_date=?,
                 sample_type=?,
-                report_json=?
+                report_json=?,
+                lims_patient_id=?
             WHERE id=?
             """, (
                 data.get("PATIENT", ""),
@@ -141,6 +170,7 @@ class DatabaseManager:
                 data.get("REPORT_DATE", ""),
                 data.get("SAMPLE_TYPE", ""),
                 json.dumps(data),
+                lims_pid,
                 record_id
             ))
 
@@ -157,6 +187,82 @@ class DatabaseManager:
             if not row:
                 return None, None
             return json.loads(row["report_json"]), row["reg_date"]
+
+    def get_record_full(self, record_id):
+        with self.connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM records WHERE id=?", (record_id,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            data = json.loads(row["report_json"])
+            if row["lims_patient_id"] and not data.get("LIMS_PATIENT_ID"):
+                data["LIMS_PATIENT_ID"] = row["lims_patient_id"]
+            return {
+                "id": row["id"],
+                "data": data,
+                "reg_date": row["reg_date"],
+                "raw_data": row["raw_data"] or "",
+                "lims_patient_id": row["lims_patient_id"] or "",
+                "lims_order_no": row["lims_order_no"] or "",
+                "sync_status": row["sync_status"] or "PENDING_ID",
+                "synced_at": row["synced_at"] or "",
+                "sync_error": row["sync_error"] or "",
+                "lims_response_json": row["lims_response_json"] or "",
+            }
+
+    def queue_for_lims_sync(self, record_id, lims_patient_id):
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE records
+                SET lims_patient_id=?,
+                    sync_status='READY_TO_SYNC',
+                    sync_error=''
+                WHERE id=?
+                """,
+                (str(lims_patient_id or "").strip(), record_id),
+            )
+
+    def update_sync_result(self, record_id, sync_status, lims_order_no="", sync_error="", lims_response=None):
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        synced_at = now if sync_status == "SYNCED" else ""
+        resp_str = json.dumps(lims_response) if lims_response is not None else ""
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE records
+                SET sync_status=?,
+                    lims_order_no=CASE WHEN ? != '' THEN ? ELSE lims_order_no END,
+                    synced_at=CASE WHEN ? != '' THEN ? ELSE synced_at END,
+                    sync_error=?,
+                    lims_response_json=CASE WHEN ? != '' THEN ? ELSE lims_response_json END
+                WHERE id=?
+                """,
+                (
+                    sync_status,
+                    lims_order_no, lims_order_no,
+                    synced_at, synced_at,
+                    sync_error,
+                    resp_str, resp_str,
+                    record_id,
+                ),
+            )
+
+    def get_pending_sync_records(self, limit=20):
+        with self.connect() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT * FROM records
+                WHERE sync_status IN ('READY_TO_SYNC', 'FAILED')
+                  AND TRIM(COALESCE(lims_patient_id, '')) != ''
+                ORDER BY id ASC
+                LIMIT ?
+                """,
+                (limit,),
+            )
+            return cur.fetchall()
 
     def get_last_record(self):
         with self.connect() as conn:

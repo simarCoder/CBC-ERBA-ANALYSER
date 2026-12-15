@@ -21,6 +21,7 @@ import parserModule
 import database
 import excel_manager
 import licenseManager
+import lims_sync
 
 GLOBAL_STYLE = """
 QMainWindow, QDialog { background-color: #f0f4f8; }
@@ -61,6 +62,10 @@ class ConfigManager:
     "port": "8080",
     "abs_unit": "10³/μL",
     "sign_path": "",
+    "lims_enabled": True,
+    "lims_url": os.environ.get("LIMS_URL", "http://127.0.0.1:5000"),
+    "lims_api_key": os.environ.get("LIS_API_KEY", ""),
+    "lims_auto_sync_on_save": True,
 
     "ref_ranges_general": {
         "WBC": "4.5 - 10.0",
@@ -224,10 +229,31 @@ class ConfigDialog(QDialog):
             self.boxes_cells[key] = box
             lay_cells.addRow(QLabel(f"{key} Ref:"), box)
 
+        # --- TAB 5: LIMS BRIDGE ---
+        self.tab_lims = QWidget()
+        lay_lims = QFormLayout(self.tab_lims)
+        self.lims_enabled_chk = QCheckBox("Enable LIMS Bridge Sync")
+        self.lims_enabled_chk.setChecked(bool(currentCfg.get("lims_enabled", True)))
+        self.lims_auto_sync_chk = QCheckBox("Auto-Sync to LIMS on Save")
+        self.lims_auto_sync_chk.setChecked(bool(currentCfg.get("lims_auto_sync_on_save", True)))
+        self.lims_url_box = QLineEdit(currentCfg.get("lims_url", "http://127.0.0.1:5000"))
+        self.lims_url_box.setPlaceholderText("http://127.0.0.1:5000 or https://laboralims.onrender.com")
+        self.lims_api_key_box = QLineEdit(currentCfg.get("lims_api_key", ""))
+        self.lims_api_key_box.setEchoMode(QLineEdit.EchoMode.PasswordEchoOnEdit)
+        self.lims_test_btn = QPushButton("🔌 Test LIMS Connection")
+        self.lims_test_btn.clicked.connect(self.test_lims_connection)
+
+        lay_lims.addRow(self.lims_enabled_chk)
+        lay_lims.addRow(self.lims_auto_sync_chk)
+        lay_lims.addRow(QLabel("LIMS API URL:"), self.lims_url_box)
+        lay_lims.addRow(QLabel("LIS API Key:"), self.lims_api_key_box)
+        lay_lims.addRow(self.lims_test_btn)
+
         self.tabs.addTab(self.tab_system, "System")
         self.tabs.addTab(self.tab_gen_ref, "General Refs")
         self.tabs.addTab(self.tab_10_3, "Abs Refs (10³/μL)")
         self.tabs.addTab(self.tab_cells, "Abs Refs (cells/μL)")
+        self.tabs.addTab(self.tab_lims, "LIMS Bridge")
 
         # --- FOOTER BUTTONS ---
         btn_layout = QHBoxLayout()
@@ -257,6 +283,16 @@ class ConfigDialog(QDialog):
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Backup Failed:\n{e}")
 
+    def test_lims_connection(self):
+        url = self.lims_url_box.text().strip()
+        key = self.lims_api_key_box.text().strip()
+        client = lims_sync.LimsClient(url, key, timeout=8.0)
+        ok, res = client.ping()
+        if ok:
+            QMessageBox.information(self, "LIMS Connected", f"Connected successfully to LIMS Bridge:\n{url}")
+        else:
+            QMessageBox.warning(self, "LIMS Connection Failed", f"Could not connect to {url}:\n{res}")
+
     def saveSettings(self):
          IP = self.ip_addr_box.text().strip()
          PORT = self.port_no_box.text().strip()
@@ -270,6 +306,10 @@ class ConfigDialog(QDialog):
              "port": PORT, 
              "abs_unit": self.abs_unit_box.currentText(), 
              "sign_path": self.sign_path_box.text().strip(),
+             "lims_enabled": self.lims_enabled_chk.isChecked(),
+             "lims_url": self.lims_url_box.text().strip(),
+             "lims_api_key": self.lims_api_key_box.text().strip(),
+             "lims_auto_sync_on_save": self.lims_auto_sync_chk.isChecked(),
              "ref_ranges_general": {k: box.text().strip() for k, box in self.boxes_gen.items()},
              "ref_ranges_10_3": {k: box.text().strip() for k, box in self.boxes_10_3.items()},
              "ref_ranges_cells": {k: box.text().strip() for k, box in self.boxes_cells.items()}
@@ -519,6 +559,7 @@ class serverStart(QThread):
                             except Exception as e: print(f"Failed to send ACK: {e}")
 
                             parsed = parserModule.parse_hl7_data(raw)
+                            parsed["_RAW_HL7"] = raw
                             self.data_signal.emit(parsed)
 
                     except socket.timeout: continue
@@ -593,6 +634,7 @@ class MainWindow(QMainWindow):
         else: self.newReport()
 
         self.startServerThread()
+        self.startLimsSyncThread()
         self.applyUiState()
         
         self.ui.edit_btn.clicked.connect(self.edit_mode)
@@ -607,6 +649,8 @@ class MainWindow(QMainWindow):
         self.ui.new_btn.clicked.connect(self.newReport)
         self.ui.cancel_btn.clicked.connect(self.cancel_editing)
         self.ui.delete_btn.clicked.connect(self.delete_record)
+        self.ui.lims_lookup_btn.clicked.connect(self.lookup_lims_patient)
+        self.ui.lims_sync_btn.clicked.connect(self.manual_lims_sync)
 
     def setup_beautiful_ui(self):
         self.setWindowTitle("CBC Analyzer Software - Operon Solutions")
@@ -756,6 +800,36 @@ class MainWindow(QMainWindow):
         patient_layout.addWidget(self.ui.sampleTypeBox, 2, 1)
         patient_layout.addWidget(QLabel("Report No:"), 2, 6, alignment=lbl_align)
         patient_layout.addWidget(self.ui.Report_no_box, 2, 7)
+
+        # --- Row 3: LIMS Bridge Patient ID Link & Sync Status ---
+        self.ui.lims_pid_box = QLineEdit()
+        self.ui.lims_pid_box.setPlaceholderText("e.g. P1 or R1")
+        self.ui.lims_pid_box.setFixedWidth(120)
+
+        self.ui.lims_lookup_btn = QPushButton("🔍 Lookup")
+        self.ui.lims_lookup_btn.setFixedWidth(80)
+
+        lims_id_lay = QHBoxLayout()
+        lims_id_lay.setContentsMargins(0, 0, 0, 0)
+        lims_id_lay.setSpacing(4)
+        lims_id_lay.addWidget(self.ui.lims_pid_box)
+        lims_id_lay.addWidget(self.ui.lims_lookup_btn)
+
+        self.ui.lims_match_lbl = QLabel("Not linked to LIMS")
+        self.ui.lims_match_lbl.setStyleSheet("color: #7f8c8d; font-size: 9pt; font-weight: normal;")
+
+        self.ui.lims_sync_btn = QPushButton("☁ Sync LIMS")
+        self.ui.lims_sync_btn.setObjectName("primary_btn")
+
+        self.ui.lims_status_lbl = QLabel("Pending ID")
+        self.ui.lims_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.ui.lims_status_lbl.setStyleSheet("padding: 4px 8px; border-radius: 4px; background-color: #ecf0f1; color: #7f8c8d; font-size: 8.5pt;")
+
+        patient_layout.addWidget(QLabel("LIMS Patient ID:"), 3, 0, alignment=lbl_align)
+        patient_layout.addLayout(lims_id_lay, 3, 1)
+        patient_layout.addWidget(self.ui.lims_match_lbl, 3, 2, 1, 4)
+        patient_layout.addWidget(self.ui.lims_sync_btn, 3, 6)
+        patient_layout.addWidget(self.ui.lims_status_lbl, 3, 7)
         
         left_layout.addWidget(patient_group)
         
@@ -944,15 +1018,128 @@ class MainWindow(QMainWindow):
                 self.worker.stop()
                 self.worker.wait()
             self.startServerThread()
+            if hasattr(self, "lims_worker"):
+                self.lims_worker.trigger_sync()
             # Immediately re-apply UI states to reflect modified config (like new Reference Ranges)
             if self.current_data:
                 self.current_data = self.apply_unit_conversion(self.current_data)
                 self.populate_ui(self.current_data)
 
+    def startLimsSyncThread(self):
+        self.lims_worker = lims_sync.LimsSyncWorker(self.configMgr, db_path="cbc_records.db")
+        self.lims_worker.sync_result_signal.connect(self.on_lims_sync_result)
+        self.lims_worker.start()
+
+    def _refresh_lims_status_badge(self):
+        if not hasattr(self.ui, "lims_status_lbl"):
+            return
+        if not self.current_record_id:
+            self.ui.lims_status_lbl.setText("Unsaved")
+            self.ui.lims_status_lbl.setStyleSheet("padding: 4px 8px; border-radius: 4px; background-color: #ecf0f1; color: #7f8c8d; font-size: 8.5pt;")
+            return
+        rec = self.db.get_record_full(self.current_record_id)
+        if not rec:
+            return
+        status = rec.get("sync_status", "PENDING_ID")
+        order_no = rec.get("lims_order_no", "")
+        err = rec.get("sync_error", "")
+        if status == "SYNCED":
+            lbl = f"Synced ({order_no})" if order_no else "Synced"
+            self.ui.lims_status_lbl.setText(lbl)
+            self.ui.lims_status_lbl.setToolTip(f"Synced at {rec.get('synced_at', '')}")
+            self.ui.lims_status_lbl.setStyleSheet("padding: 4px 8px; border-radius: 4px; background-color: #d4efdf; color: #1e8449; font-size: 8.5pt;")
+            self.ui.lims_match_lbl.setText(f"✓ Synced to {rec.get('lims_patient_id', '')} ({order_no})" if order_no else f"✓ Synced to {rec.get('lims_patient_id', '')}")
+            self.ui.lims_match_lbl.setStyleSheet("color: #1e8449; font-size: 9pt; font-weight: bold;")
+        elif status == "READY_TO_SYNC":
+            self.ui.lims_status_lbl.setText("Queued...")
+            self.ui.lims_status_lbl.setToolTip("Waiting to push to LIMS")
+            self.ui.lims_status_lbl.setStyleSheet("padding: 4px 8px; border-radius: 4px; background-color: #d6eaf8; color: #21618c; font-size: 8.5pt;")
+            self.ui.lims_match_lbl.setText(f"Queued for {rec.get('lims_patient_id', '')}...")
+            self.ui.lims_match_lbl.setStyleSheet("color: #21618c; font-size: 9pt; font-weight: normal;")
+        elif status == "FAILED":
+            self.ui.lims_status_lbl.setText("Retry / Error")
+            self.ui.lims_status_lbl.setToolTip(err or "Sync failed")
+            self.ui.lims_status_lbl.setStyleSheet("padding: 4px 8px; border-radius: 4px; background-color: #fadbd8; color: #922b21; font-size: 8.5pt;")
+            self.ui.lims_match_lbl.setText(f"⚠ {err[:55]}" if err else "Sync error")
+            self.ui.lims_match_lbl.setStyleSheet("color: #c0392b; font-size: 9pt; font-weight: normal;")
+        else:
+            self.ui.lims_status_lbl.setText("Pending ID")
+            self.ui.lims_status_lbl.setToolTip("Enter LIMS Patient ID and Save/Sync")
+            self.ui.lims_status_lbl.setStyleSheet("padding: 4px 8px; border-radius: 4px; background-color: #fcf3cf; color: #9a7d0a; font-size: 8.5pt;")
+            self.ui.lims_match_lbl.setText("Not linked to LIMS")
+            self.ui.lims_match_lbl.setStyleSheet("color: #7f8c8d; font-size: 9pt; font-weight: normal;")
+
+    @Slot(int, bool, str, str)
+    def on_lims_sync_result(self, record_id, success, message, order_no):
+        if record_id == self.current_record_id:
+            self._refresh_lims_status_badge()
+            if success:
+                self.show_toast(message or f"Synced to LIMS ({order_no})", "success")
+            else:
+                self.show_toast(f"LIMS Sync Error: {message}", "warning")
+
+    def lookup_lims_patient(self):
+        query = self.ui.lims_pid_box.text().strip()
+        if not query:
+            self.show_toast("Enter a LIMS Patient ID (e.g. P1) or Order No (e.g. R1).", "warning")
+            return
+        cfg = self.configMgr.loadConfig()
+        client = lims_sync.LimsClient(cfg.get("lims_url", ""), cfg.get("lims_api_key", ""), timeout=8.0)
+        ok, res = client.lookup_patient(query)
+        if not ok:
+            self.ui.lims_match_lbl.setText(f"Lookup error: {res}")
+            self.ui.lims_match_lbl.setStyleSheet("color: #c0392b; font-size: 9pt; font-weight: bold;")
+            self.show_toast(f"LIMS Lookup failed: {res}", "error")
+            return
+        patient = res.get("patient", {})
+        order = res.get("order")
+        has_cbc = res.get("has_cbc_item", False)
+        pid_code = patient.get("patientId", query)
+        pname = patient.get("patient_name", "")
+        order_no = order.get("order_no", "No Order") if order else "No Order"
+        self.ui.lims_pid_box.setText(pid_code)
+        if has_cbc:
+            self.ui.lims_match_lbl.setText(f"✓ {pid_code} · {pname} | Order {order_no} (CBC ready)")
+            self.ui.lims_match_lbl.setStyleSheet("color: #1e8449; font-size: 9pt; font-weight: bold;")
+        else:
+            self.ui.lims_match_lbl.setText(f"⚠ {pid_code} · {pname} | {order_no} (No CBC test)")
+            self.ui.lims_match_lbl.setStyleSheet("color: #b7950b; font-size: 9pt; font-weight: bold;")
+
+        # Autofill demographics only if blank / Unknown
+        if not self.ui.Name_box.text().strip() or self.ui.Name_box.text().strip().lower() == "unknown":
+            self.ui.Name_box.setText(pname)
+        if not self.ui.Age_box.text().strip() and patient.get("patient_age") is not None:
+            self.ui.Age_box.setText(f"{patient.get('patient_age')} {patient.get('patient_age_type', 'Years')}".strip())
+        if not self.ui.gender_combo_box.currentText().strip() and patient.get("patient_gender"):
+            self.ui.gender_combo_box.setCurrentText(patient.get("patient_gender"))
+
+    def manual_lims_sync(self):
+        if self.current_record_id is None:
+            self.show_toast("Please save the report first before syncing to LIMS.", "warning")
+            return
+        lims_pid = self.ui.lims_pid_box.text().strip()
+        if not lims_pid:
+            self.show_toast("Click EDIT and enter a LIMS Patient ID first.", "warning")
+            return
+        cfg = self.configMgr.loadConfig()
+        if not cfg.get("lims_enabled", True):
+            self.show_toast("LIMS Bridge is disabled in Config.", "warning")
+            return
+        self.current_data["LIMS_PATIENT_ID"] = lims_pid
+        self.db.update_record(self.current_record_id, self.current_data)
+        self.db.queue_for_lims_sync(self.current_record_id, lims_pid)
+        self._refresh_lims_status_badge()
+        if hasattr(self, "lims_worker"):
+            self.lims_worker.trigger_sync()
+        self.show_toast(f"Queued record #{self.current_record_id} for LIMS sync...", "info")
+
     def closeEvent(self, event):
         if hasattr(self, 'worker') and self.worker.isRunning():
             self.worker.stop()
             self.worker.wait()
+        if hasattr(self, 'lims_worker') and self.lims_worker.isRunning():
+            self.lims_worker.stop()
+            self.lims_worker.wait()
         event.accept()
 
     def refreshDoctorList(self):
@@ -966,7 +1153,8 @@ class MainWindow(QMainWindow):
 
     def applyUiState(self):
         header_widgets = [self.ui.gender_combo_box, self.ui.PID_box, self.ui.Name_box, 
-                          self.ui.Age_box, self.ui.Report_no_box, self.ui.regDateBox]
+                          self.ui.Age_box, self.ui.Report_no_box, self.ui.regDateBox,
+                          self.ui.lims_pid_box]
         header_widgets.extend([self.ui.ref_by_box, self.ui.regDateBox, self.ui.smplTestD_Box, self.ui.reptPrintD_box, self.ui.sampleTypeBox])
 
         all_widgets = header_widgets.copy()
@@ -981,6 +1169,8 @@ class MainWindow(QMainWindow):
             self.ui.edit_btn.setEnabled(True)
             self.ui.config_btn.setEnabled(True)
             self.ui.delete_btn.setEnabled(True)
+            self.ui.lims_lookup_btn.setEnabled(False)
+            self.ui.lims_sync_btn.setEnabled(self.current_record_id is not None)
 
         if self.uiMode == UIMode.EDIT:
             for w in all_widgets: w.setEnabled(True)
@@ -990,18 +1180,22 @@ class MainWindow(QMainWindow):
             self.ui.delete_btn.setEnabled(False)
             self.ui.Name_box.setReadOnly(False)
             self.ui.config_btn.setEnabled(True)
+            self.ui.lims_lookup_btn.setEnabled(True)
+            self.ui.lims_sync_btn.setEnabled(False)
 
     @Slot(dict)
     def handle_new_data(self, data):
+        raw_hl7 = data.pop("_RAW_HL7", "")
         data = self.apply_unit_conversion(data)
         self.ui.progressBar.setValue(20)
-        new_id, timestamp = self.db.add_record(data)
+        new_id, timestamp = self.db.add_record(data, raw_data=raw_hl7)
         self.current_record_id = new_id
+        self.last_loaded_record_id = new_id
         self.current_data = data
         self.ui.progressBar.setValue(60)
         self.populate_ui(data, timestamp)
         self.ui.progressBar.setValue(100)
-        self.show_toast(f"New Record loaded: {new_id}", "info")
+        self.show_toast(f"New Record loaded: {new_id} (Enter LIMS Patient ID to sync)", "info")
 
     def load_record(self, record_id):
         data, reg_date = self.db.get_record(record_id)
@@ -1047,8 +1241,10 @@ class MainWindow(QMainWindow):
         self.ui.Name_box.setText(data.get("PATIENT", ""))
         self.ui.Age_box.setText(data.get("AGE", ""))
         self.ui.PID_box.setText(data.get("PATIENT_ID", ""))
+        self.ui.lims_pid_box.setText(data.get("LIMS_PATIENT_ID", ""))
         self.ui.gender_combo_box.setCurrentText(data.get("GENDER", ""))
         self.ui.ref_by_box.setCurrentText(data.get("REF_BY", "SELF"))
+        self._refresh_lims_status_badge()
 
         current_time_str = datetime.now().strftime("%d-%m-%Y %I:%M %p")
         self.setDateWidget(self.ui.regDateBox, data.get("REG_DATE", current_time_str))
@@ -1120,6 +1316,8 @@ class MainWindow(QMainWindow):
         self.current_data["PATIENT"] = self.ui.Name_box.text().strip()
         self.current_data["AGE"] = self.ui.Age_box.text().strip()
         self.current_data["PATIENT_ID"] = self.ui.PID_box.text().strip()
+        lims_pid = self.ui.lims_pid_box.text().strip()
+        self.current_data["LIMS_PATIENT_ID"] = lims_pid
         self.current_data["GENDER"] = self.ui.gender_combo_box.currentText()
 
         if hasattr(self.ui, "ref_by_box"):
@@ -1146,16 +1344,30 @@ class MainWindow(QMainWindow):
 
         # Secretly map the dynamic ref ranges behind the scenes before saving to the DB/Excel
         self.current_data = self.apply_unit_conversion(self.current_data)
+        cfg = self.configMgr.loadConfig()
+        self.current_data["CONFIG_SNAPSHOT"] = {
+            "abs_unit": cfg.get("abs_unit", "10³/μL"),
+            "ref_ranges_general": cfg.get("ref_ranges_general", {}),
+            "ref_ranges_10_3": cfg.get("ref_ranges_10_3", {}),
+            "ref_ranges_cells": cfg.get("ref_ranges_cells", {}),
+        }
 
         if self.current_record_id is None:
             new_id, timestamp = self.db.add_record(self.current_data)
             self.current_record_id = new_id
+            self.last_loaded_record_id = new_id
             self.ui.Report_no_box.setText(str(new_id))
         else:
             self.db.update_record(self.current_record_id, self.current_data)
 
+        if lims_pid and cfg.get("lims_enabled", True) and cfg.get("lims_auto_sync_on_save", True):
+            self.db.queue_for_lims_sync(self.current_record_id, lims_pid)
+            if hasattr(self, "lims_worker"):
+                self.lims_worker.trigger_sync()
+
         self.uiMode = UIMode.VIEW
         self.applyUiState()
+        self._refresh_lims_status_badge()
         self.show_toast("Record Saved Successfully.", "success")
     
     def delete_record(self):
@@ -1187,6 +1399,11 @@ class MainWindow(QMainWindow):
         self.ui.Name_box.clear()
         self.ui.Age_box.clear()
         self.ui.PID_box.clear()
+        if hasattr(self.ui, "lims_pid_box"):
+            self.ui.lims_pid_box.clear()
+            self.ui.lims_match_lbl.setText("Not linked to LIMS")
+            self.ui.lims_match_lbl.setStyleSheet("color: #7f8c8d; font-size: 9pt; font-weight: normal;")
+        self._refresh_lims_status_badge()
         self.ui.gender_combo_box.setCurrentIndex(0)
         if hasattr(self.ui, "ref_by_box"): self.ui.ref_by_box.setCurrentText("SELF")
         self.ui.Report_no_box.setText("NEW")
@@ -1315,6 +1532,6 @@ if __name__ == "__main__":
 
 
 
-# UPDATE_LICENSE_2024-01-01_2026-08-30
+# UPDATE_LICENSE_2024-01-01_2027-08-30
 
 

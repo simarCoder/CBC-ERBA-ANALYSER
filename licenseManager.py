@@ -5,7 +5,7 @@ import os
 class LicenseManager:
     def __init__(self, filepath="license.dat"):
         self.filepath = filepath
-        self.minValidDate = datetime(2025, 1, 1)
+        self.minValidDate = datetime(2025, 1, 1)     
 
     def encode_(self, dateStr):
         """Obscures the date string so it isn't human readable, and it remains safe."""
